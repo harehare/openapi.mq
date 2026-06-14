@@ -1,0 +1,118 @@
+# OpenAPI Specification Utilities for mq
+# https://spec.openapis.org/oas/v3.1.0
+
+import "yaml"
+
+# Parses an OpenAPI YAML or JSON string and returns the parsed structure.
+def openapi_parse(input):
+  yaml::yaml_parse(to_string(input))
+end
+
+# Returns the OpenAPI version string (e.g. "3.1.0").
+def openapi_version(spec):
+  spec["openapi"]
+end
+
+# Returns the info object.
+def openapi_info(spec):
+  spec["info"]
+end
+
+# Returns the API title from the info object.
+def openapi_title(spec):
+  let info = openapi_info(spec)
+  | if (is_none(info)): None else: info["title"]
+end
+
+# Returns the API version string from the info object.
+def openapi_api_version(spec):
+  let info = openapi_info(spec)
+  | if (is_none(info)): None else: info["version"]
+end
+
+# Returns the servers array.
+def openapi_servers(spec):
+  if (is_none(spec["servers"])): [] else: spec["servers"]
+end
+
+# Returns the paths object as a dict.
+def openapi_paths(spec):
+  if (is_none(spec["paths"])): dict() else: spec["paths"]
+end
+
+# Returns all path strings as an array.
+def openapi_path_names(spec):
+  keys(openapi_paths(spec))
+end
+
+# Returns all operations as an array of {path, method, operation} dicts.
+def openapi_operations(spec):
+  let path_map = openapi_paths(spec)
+  | let http_methods = ["get", "post", "put", "patch", "delete", "head", "options", "trace"]
+  | fold(keys(path_map), [], fn(acc, path_key):
+      let path_item = path_map[path_key]
+      | let ops = filter(http_methods, fn(m): !is_none(path_item[m]);)
+      | acc + map(ops, fn(m): {path: path_key, method: m, operation: path_item[m]};)
+    end)
+end
+
+# Returns all schemas from components.schemas as a dict.
+def openapi_schemas(spec):
+  if (is_none(spec["components"])): dict()
+  elif (is_none(spec["components"]["schemas"])): dict()
+  else: spec["components"]["schemas"]
+end
+
+# Returns all security schemes from components.securitySchemes as a dict.
+def openapi_security_schemes(spec):
+  if (is_none(spec["components"])): dict()
+  elif (is_none(spec["components"]["securitySchemes"])): dict()
+  else: spec["components"]["securitySchemes"]
+end
+
+# Returns the global tags array.
+def openapi_tags(spec):
+  if (is_none(spec["tags"])): [] else: spec["tags"]
+end
+
+# Returns all operations filtered by a given tag name.
+def openapi_operations_by_tag(spec, tag):
+  filter(openapi_operations(spec), fn(op):
+    let tags = op["operation"]["tags"]
+    | if (is_none(tags)): false
+      else: fold(tags, false, fn(acc, t): acc || t == tag;)
+  ;)
+end
+
+# Returns the parameters array from an operation dict.
+def openapi_parameters(operation):
+  if (is_none(operation["parameters"])): [] else: operation["parameters"]
+end
+
+# Returns the response status codes from an operation dict as an array of strings.
+def openapi_response_codes(operation):
+  if (is_none(operation["responses"])): [] else: keys(operation["responses"])
+end
+
+# Returns the request body object from an operation dict, or None.
+def openapi_request_body(operation):
+  operation["requestBody"]
+end
+
+# Returns a Markdown table summarizing all paths and their HTTP methods.
+def openapi_to_markdown_table(spec):
+  let path_map = openapi_paths(spec)
+  | let http_methods = ["get", "post", "put", "patch", "delete", "head", "options", "trace"]
+  | let header = "| Path | Methods | Summary |"
+  | let sep = "| --- | --- | --- |"
+  | let rows = map(keys(path_map), fn(path_key):
+      let path_item = path_map[path_key]
+      | let methods = filter(http_methods, fn(m): !is_none(path_item[m]);)
+      | let summaries = map(methods, fn(m):
+          let op = path_item[m]
+          | if (is_none(op["summary"])): m else: m + ": " + op["summary"]
+        end)
+      | "| " + path_key + " | " + join(methods, ", ") + " | " + join(summaries, "; ") + " |"
+    end)
+  | join([header, sep] + rows, "\n")
+end

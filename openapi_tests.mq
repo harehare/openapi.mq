@@ -1,0 +1,209 @@
+include "test"
+| include "openapi"
+|
+
+let petstore_yaml = "openapi: 3.1.0\ninfo:\n  title: Pet Store\n  version: 1.0.0\n  description: A sample pet store API\nservers:\n  - url: https://api.example.com\n    description: Production\npaths:\n  /pets:\n    get:\n      tags:\n        - pets\n      summary: List all pets\n      operationId: listPets\n      parameters:\n        - name: limit\n          in: query\n          required: false\n          schema:\n            type: integer\n      responses:\n        200:\n          description: A list of pets\n        400:\n          description: Bad request\n    post:\n      tags:\n        - pets\n      summary: Create a pet\n      operationId: createPet\n      requestBody:\n        required: true\n        content:\n          application/json:\n            schema:\n              type: object\n      responses:\n        201:\n          description: Created\n  /pets/{petId}:\n    get:\n      tags:\n        - pets\n      summary: Get a pet\n      operationId: getPet\n      parameters:\n        - name: petId\n          in: path\n          required: true\n          schema:\n            type: string\n      responses:\n        200:\n          description: A pet\n        404:\n          description: Not found\ncomponents:\n  schemas:\n    Pet:\n      type: object\n      properties:\n        id:\n          type: integer\n        name:\n          type: string\n    Error:\n      type: object\n      properties:\n        code:\n          type: integer\n        message:\n          type: string\n  securitySchemes:\n    ApiKey:\n      type: apiKey\n      in: header\n      name: X-API-Key\ntags:\n  - name: pets\n    description: Pet operations\n"
+
+|
+
+# -- openapi_parse --
+
+def test_openapi_parse_returns_dict():
+  let spec = openapi_parse(petstore_yaml)
+  | assert(is_dict(spec))
+end
+
+# -- openapi_version --
+
+def test_openapi_version():
+  let spec = openapi_parse(petstore_yaml)
+  | assert_eq(openapi_version(spec), "3.1.0")
+end
+
+# -- openapi_info --
+
+def test_openapi_info_not_none():
+  let spec = openapi_parse(petstore_yaml)
+  | assert(!is_none(openapi_info(spec)))
+end
+
+# -- openapi_title --
+
+def test_openapi_title():
+  let spec = openapi_parse(petstore_yaml)
+  | assert_eq(openapi_title(spec), "Pet Store")
+end
+
+def test_openapi_title_none_for_missing_info():
+  let result = openapi_title(dict())
+  | assert_none(result)
+end
+
+# -- openapi_api_version --
+
+def test_openapi_api_version():
+  let spec = openapi_parse(petstore_yaml)
+  | assert_eq(openapi_api_version(spec), "1.0.0")
+end
+
+# -- openapi_servers --
+
+def test_openapi_servers():
+  let spec = openapi_parse(petstore_yaml)
+  | let servers = openapi_servers(spec)
+  | assert_eq(len(servers), 1)
+  | assert_eq(servers[0]["url"], "https://api.example.com")
+end
+
+def test_openapi_servers_empty_for_missing():
+  let result = openapi_servers(dict())
+  | assert_eq(result, [])
+end
+
+# -- openapi_paths --
+
+def test_openapi_paths_returns_dict():
+  let spec = openapi_parse(petstore_yaml)
+  | assert(is_dict(openapi_paths(spec)))
+end
+
+# -- openapi_path_names --
+
+def test_openapi_path_names():
+  let spec = openapi_parse(petstore_yaml)
+  | let names = openapi_path_names(spec)
+  | assert_eq(len(names), 2)
+  | assert(fold(names, false, fn(acc, n): acc || n == "/pets";))
+  | assert(fold(names, false, fn(acc, n): acc || n == "/pets/{petId}";))
+end
+
+# -- openapi_operations --
+
+def test_openapi_operations_count():
+  let spec = openapi_parse(petstore_yaml)
+  | let ops = openapi_operations(spec)
+  | assert_eq(len(ops), 3)
+end
+
+def test_openapi_operations_has_required_fields():
+  let spec = openapi_parse(petstore_yaml)
+  | let op = first(openapi_operations(spec))
+  | assert(!is_none(op["path"]))
+  | assert(!is_none(op["method"]))
+  | assert(!is_none(op["operation"]))
+end
+
+def test_openapi_operations_methods():
+  let spec = openapi_parse(petstore_yaml)
+  | let ops = openapi_operations(spec)
+  | let methods = map(ops, fn(op): op["method"];)
+  | assert(fold(methods, false, fn(acc, m): acc || m == "get";))
+  | assert(fold(methods, false, fn(acc, m): acc || m == "post";))
+end
+
+# -- openapi_schemas --
+
+def test_openapi_schemas():
+  let spec = openapi_parse(petstore_yaml)
+  | let schemas = openapi_schemas(spec)
+  | assert_eq(len(keys(schemas)), 2)
+  | assert(!is_none(schemas["Pet"]))
+  | assert(!is_none(schemas["Error"]))
+end
+
+def test_openapi_schemas_empty_for_missing():
+  let result = openapi_schemas(dict())
+  | assert_eq(len(keys(result)), 0)
+end
+
+# -- openapi_security_schemes --
+
+def test_openapi_security_schemes():
+  let spec = openapi_parse(petstore_yaml)
+  | let schemes = openapi_security_schemes(spec)
+  | assert(!is_none(schemes["ApiKey"]))
+  | assert_eq(schemes["ApiKey"]["type"], "apiKey")
+end
+
+# -- openapi_tags --
+
+def test_openapi_tags():
+  let spec = openapi_parse(petstore_yaml)
+  | let tags = openapi_tags(spec)
+  | assert_eq(len(tags), 1)
+  | assert_eq(tags[0]["name"], "pets")
+end
+
+def test_openapi_tags_empty_for_missing():
+  let result = openapi_tags(dict())
+  | assert_eq(result, [])
+end
+
+# -- openapi_operations_by_tag --
+
+def test_openapi_operations_by_tag():
+  let spec = openapi_parse(petstore_yaml)
+  | let ops = openapi_operations_by_tag(spec, "pets")
+  | assert_eq(len(ops), 3)
+end
+
+def test_openapi_operations_by_tag_no_match():
+  let spec = openapi_parse(petstore_yaml)
+  | let ops = openapi_operations_by_tag(spec, "admin")
+  | assert_eq(len(ops), 0)
+end
+
+# -- openapi_parameters --
+
+def test_openapi_parameters():
+  let spec = openapi_parse(petstore_yaml)
+  | let path_item = openapi_paths(spec)["/pets"]
+  | let op = path_item["get"]
+  | let params = openapi_parameters(op)
+  | assert_eq(len(params), 1)
+  | assert_eq(params[0]["name"], "limit")
+end
+
+def test_openapi_parameters_empty_for_missing():
+  let result = openapi_parameters(dict())
+  | assert_eq(result, [])
+end
+
+# -- openapi_response_codes --
+
+def test_openapi_response_codes():
+  let spec = openapi_parse(petstore_yaml)
+  | let path_item = openapi_paths(spec)["/pets"]
+  | let op = path_item["get"]
+  | let codes = openapi_response_codes(op)
+  | assert_eq(len(codes), 2)
+end
+
+# -- openapi_request_body --
+
+def test_openapi_request_body():
+  let spec = openapi_parse(petstore_yaml)
+  | let path_item = openapi_paths(spec)["/pets"]
+  | let op = path_item["post"]
+  | let body = openapi_request_body(op)
+  | assert(!is_none(body))
+  | assert_eq(body["required"], true)
+end
+
+def test_openapi_request_body_none_for_get():
+  let spec = openapi_parse(petstore_yaml)
+  | let path_item = openapi_paths(spec)["/pets"]
+  | let op = path_item["get"]
+  | assert_none(openapi_request_body(op))
+end
+
+# -- openapi_to_markdown_table --
+
+def test_openapi_to_markdown_table():
+  let spec = openapi_parse(petstore_yaml)
+  | let table = openapi_to_markdown_table(spec)
+  | assert(is_string(table))
+  | assert(contains(table, "/pets"))
+  | assert(contains(table, "get"))
+  | assert(contains(table, "post"))
+end

@@ -18,6 +18,20 @@ Copy `openapi.mq` to your mq module directory, or reference it with `-L`.
 cp openapi.mq ~/.local/mq/config/
 ```
 
+### HTTP Import (no local installation needed)
+
+If `mq` was built with the `http-import` feature, you can import directly from GitHub without any local setup:
+
+```sh
+mq -I raw 'import "github.com/harehare/openapi.mq" | openapi::openapi_parse(.) | openapi::openapi_path_names(.)' openapi.yaml
+```
+
+Pin to a specific release with `@vX.Y.Z`:
+
+```sh
+mq -I raw 'import "github.com/harehare/openapi.mq@v0.1.0" | openapi::openapi_parse(.) | openapi::openapi_path_names(.)' openapi.yaml
+```
+
 ## Usage
 
 ```sh
@@ -99,10 +113,6 @@ mq -L . -I raw 'import "openapi" | openapi::openapi_parse(.) | openapi::openapi_
 # Render a Markdown summary table
 mq -L . -I raw 'import "openapi" | openapi::openapi_parse(.) | openapi::openapi_to_markdown_table(.)' openapi.yaml
 ```
-
-## Compatibility
-
-Requires [mq](https://github.com/harehare/mq) v0.5 or later.
 
 ## License
 
